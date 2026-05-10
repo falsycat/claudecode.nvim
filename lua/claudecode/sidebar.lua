@@ -1,8 +1,9 @@
 local M = {}
 
 local state = require("claudecode.state")
+local uv = vim.uv or vim.loop
 
-local SIDEBAR_NS = vim.api.nvim_create_namespace("claudecode_sidebar")
+local SIDEBAR_NS  = vim.api.nvim_create_namespace("claudecode_sidebar")
 local blink_ns_cache = {}
 
 local function get_blink_ns(id)
@@ -10,6 +11,12 @@ local function get_blink_ns(id)
     blink_ns_cache[id] = vim.api.nvim_create_namespace("claudecode_blink_" .. id)
   end
   return blink_ns_cache[id]
+end
+
+local function get_session_title(session)
+  local ok, title = pcall(vim.api.nvim_buf_get_var, session.buf, "term_title")
+  if ok and title and title ~= "" then return title end
+  return session.summary
 end
 
 local function time_ago(epoch)
@@ -30,27 +37,20 @@ local function current_tab_win()
 end
 
 local function cursor_session_id()
-  local line = vim.fn.line(".")
-  return state.sidebar.line_map[line]
+  return state.sidebar.line_map[vim.fn.line(".")]
 end
 
 local function lines_for_session(id)
   local result = {}
   for line_num, sid in pairs(state.sidebar.line_map) do
-    if sid == id then
-      table.insert(result, line_num)
-    end
+    if sid == id then table.insert(result, line_num) end
   end
   table.sort(result)
   return result
 end
 
--- Returns {tab, win} for the first window across all tabpages showing the session buffer, or nil.
 local function find_win_for_session(id)
-  local sess = nil
-  for _, s in ipairs(state.sessions) do
-    if s.id == id then sess = s; break end
-  end
+  local sess = state.find_session(id)
   if not sess or not vim.api.nvim_buf_is_valid(sess.buf) then return nil end
   for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
@@ -59,12 +59,11 @@ local function find_win_for_session(id)
       end
     end
   end
-  return nil
 end
 
 local HELP_LINES = {
   "",
-  " a new  d/q stop",
+  " a new  r resume  d/q stop",
   " CR/o float  ^v vsplit",
   " 1-9 jump to session #n",
 }
@@ -74,31 +73,26 @@ function M.render()
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
 
   local width = (state.config.sidebar and state.config.sidebar.width or 40)
-  local lines = {}
-  local line_map = {}
+  local lines      = {}
+  local line_map   = {}
   local id_line_map = {}
   local highlights = {}
 
   table.insert(lines, " Claude Code Sessions")
   table.insert(lines, " " .. string.rep("─", width - 2))
-
   table.insert(highlights, { hl = "ClaudeCodeHeader", row = 0, col_start = 0, col_end = -1 })
   table.insert(highlights, { hl = "ClaudeCodeSep",    row = 1, col_start = 0, col_end = -1 })
 
   local current_line = 3
 
   for _, session in ipairs(state.sessions) do
-    local icon = session.unread and "●" or "·"
-    local hl   = session.unread and "ClaudeCodeUnread" or "ClaudeCodeRead"
+    local icon  = session.unread and "●" or "·"
+    local hl    = session.unread and "ClaudeCodeUnread" or "ClaudeCodeRead"
     local label = session.unread and "unread" or "read"
 
-    local id_line      = string.format(" %s #%d  [%s]", icon, session.id, label)
-    local summary_line = "   " .. session.summary
-    local time_line    = "   " .. time_ago(session.created_at)
-
-    table.insert(lines, id_line)
-    table.insert(lines, summary_line)
-    table.insert(lines, time_line)
+    table.insert(lines, string.format(" %s #%d  [%s]", icon, session.id, label))
+    table.insert(lines, "   " .. get_session_title(session))
+    table.insert(lines, "   " .. time_ago(session.created_at))
 
     local base = current_line - 1
     line_map[current_line]     = session.id
@@ -109,24 +103,21 @@ function M.render()
     table.insert(highlights, { hl = hl, row = base, col_start = 0, col_end = -1 })
 
     current_line = current_line + 3
-
     table.insert(lines, " " .. string.rep("─", width - 2))
     table.insert(highlights, { hl = "ClaudeCodeSep", row = current_line - 1, col_start = 0, col_end = -1 })
     current_line = current_line + 1
   end
 
-  state.sidebar.line_map   = line_map
+  state.sidebar.line_map    = line_map
   state.sidebar.id_line_map = id_line_map
 
-  local win = current_tab_win()
+  local win        = current_tab_win()
   local win_height = win and vim.api.nvim_win_get_height(win) or 0
   local content_used = current_line - 1
 
   if win_height > 0 and content_used + #HELP_LINES <= win_height then
     local pad = win_height - content_used - #HELP_LINES
-    for _ = 1, pad do
-      table.insert(lines, "")
-    end
+    for _ = 1, pad do table.insert(lines, "") end
     for i, help_line in ipairs(HELP_LINES) do
       local row = #lines
       table.insert(lines, help_line)
@@ -136,9 +127,9 @@ function M.render()
     end
   end
 
-  vim.api.nvim_buf_set_option(buf, "modifiable", true)
+  vim.api.nvim_set_option_value("modifiable", true,  { buf = buf })
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.api.nvim_buf_set_option(buf, "modifiable", false)
+  vim.api.nvim_set_option_value("modifiable", false, { buf = buf })
 
   vim.api.nvim_buf_clear_namespace(buf, SIDEBAR_NS, 0, -1)
   for _, h in ipairs(highlights) do
@@ -153,10 +144,10 @@ function M.blink(id)
     state.blink[id] = nil
   end
 
-  local timer = vim.loop.new_timer()
+  local timer = uv.new_timer()
   local count = 0
-  local cfg = state.config
-  local ns = get_blink_ns(id)
+  local cfg   = state.config
+  local ns    = get_blink_ns(id)
   state.blink[id] = { timer = timer }
 
   timer:start(0, cfg.blink_interval_ms, vim.schedule_wrap(function()
@@ -169,7 +160,6 @@ function M.blink(id)
 
     count = count + 1
     local session_line_nums = lines_for_session(id)
-
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 
     if count % 2 == 1 then
@@ -193,19 +183,15 @@ function M.set_keymaps(buf)
     vim.keymap.set("n", key, fn, { buffer = buf, noremap = true, silent = true })
   end
 
-  map("a", function()
-    session_mod.create()
-  end)
+  map("a", function() session_mod.create() end)
+  map("r", function() session_mod.create({ resume = true }) end)
 
-  map("q", function()
+  local function stop_cursor_session()
     local id = cursor_session_id()
     if id then session_mod.stop(id) end
-  end)
-
-  map("d", function()
-    local id = cursor_session_id()
-    if id then session_mod.stop(id) end
-  end)
+  end
+  map("q", stop_cursor_session)
+  map("d", stop_cursor_session)
 
   local function focus_existing(found)
     vim.api.nvim_set_current_tabpage(found.tab)
@@ -216,11 +202,7 @@ function M.set_keymaps(buf)
     local id = cursor_session_id()
     if not id then return end
     local found = find_win_for_session(id)
-    if found then
-      focus_existing(found)
-    else
-      terminal_mod.open_float(id)
-    end
+    if found then focus_existing(found) else terminal_mod.open_float(id) end
   end
 
   map("<CR>", focus_or_float)
@@ -230,39 +212,32 @@ function M.set_keymaps(buf)
     local id = cursor_session_id()
     if not id then return end
     local found = find_win_for_session(id)
-    if found then
-      focus_existing(found)
-    else
-      terminal_mod.open_vsplit(id)
-    end
+    if found then focus_existing(found) else terminal_mod.open_vsplit(id) end
   end)
 
   for i = 1, 9 do
     local n = i
     map(tostring(n), function()
       local line = state.sidebar.id_line_map[n]
-      local w = current_tab_win()
-      if line and w then
-        vim.api.nvim_win_set_cursor(w, { line, 0 })
-      end
+      local w    = current_tab_win()
+      if line and w then vim.api.nvim_win_set_cursor(w, { line, 0 }) end
     end)
   end
 end
 
 function M.open()
-  local cfg = state.config
+  local cfg      = state.config
   local position = cfg.sidebar and cfg.sidebar.position or "right"
   local width    = cfg.sidebar and cfg.sidebar.width    or 40
-  local cmd = (position == "right") and "botright" or "topleft"
+  local cmd      = (position == "right") and "botright" or "topleft"
 
-  -- バッファは全タブで共有。無効になっていれば作り直す。
   if not state.sidebar.buf or not vim.api.nvim_buf_is_valid(state.sidebar.buf) then
     local buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_option(buf, "buftype",   "nofile")
-    vim.api.nvim_buf_set_option(buf, "bufhidden", "wipe")
-    vim.api.nvim_buf_set_option(buf, "buflisted", false)
-    vim.api.nvim_buf_set_option(buf, "modifiable", false)
-    vim.api.nvim_buf_set_option(buf, "filetype",  "claudecode-sidebar")
+    vim.api.nvim_set_option_value("buftype",    "nofile",           { buf = buf })
+    vim.api.nvim_set_option_value("bufhidden",  "wipe",             { buf = buf })
+    vim.api.nvim_set_option_value("buflisted",  false,              { buf = buf })
+    vim.api.nvim_set_option_value("modifiable", false,              { buf = buf })
+    vim.api.nvim_set_option_value("filetype",   "claudecode-sidebar", { buf = buf })
     state.sidebar.buf = buf
     M.set_keymaps(buf)
   end
@@ -271,12 +246,12 @@ function M.open()
   vim.api.nvim_win_set_buf(0, state.sidebar.buf)
 
   local win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_option(win, "wrap",           false)
-  vim.api.nvim_win_set_option(win, "number",         false)
-  vim.api.nvim_win_set_option(win, "relativenumber", false)
-  vim.api.nvim_win_set_option(win, "signcolumn",     "no")
-  vim.api.nvim_win_set_option(win, "cursorline",     true)
-  vim.api.nvim_win_set_option(win, "winfixwidth",    true)
+  vim.api.nvim_set_option_value("wrap",           false, { win = win })
+  vim.api.nvim_set_option_value("number",         false, { win = win })
+  vim.api.nvim_set_option_value("relativenumber", false, { win = win })
+  vim.api.nvim_set_option_value("signcolumn",     "no",  { win = win })
+  vim.api.nvim_set_option_value("cursorline",     true,  { win = win })
+  vim.api.nvim_set_option_value("winfixwidth",    true,  { win = win })
 
   local tab = vim.api.nvim_get_current_tabpage()
   state.sidebar.wins[tab] = win
@@ -292,18 +267,14 @@ function M.close()
   end
   state.sidebar.wins[tab] = nil
 
-  -- 全タブのウィンドウが閉じられると bufhidden=wipe でバッファが消えるので参照をクリア
+  -- bufhidden=wipe destroys the buffer when the last window is closed.
   if state.sidebar.buf and not vim.api.nvim_buf_is_valid(state.sidebar.buf) then
     state.sidebar.buf = nil
   end
 end
 
 function M.toggle()
-  if current_tab_win() then
-    M.close()
-  else
-    M.open()
-  end
+  if current_tab_win() then M.close() else M.open() end
 end
 
 return M

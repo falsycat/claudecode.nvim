@@ -52,6 +52,7 @@ With custom options:
 | Key | Action |
 |-----|--------|
 | `a` | Start a new Claude Code session |
+| `r` | Resume the most recent session (`claude --resume`) |
 | `q` / `d` | Stop the session under the cursor |
 | `<CR>` / `o` | Focus the session window if open, otherwise open a float |
 | `<C-v>` | Focus the session window if open, otherwise open a vertical split |
