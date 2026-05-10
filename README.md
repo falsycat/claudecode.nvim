@@ -32,7 +32,9 @@ With custom options:
       width  = 0.85,  -- fraction of &columns
       height = 0.85,  -- fraction of &lines
     },
+    -- String form uses the shell; table form uses exec directly.
     claude_cmd        = "claude",
+    -- claude_cmd     = { "claude", "--model", "claude-opus-4-5" },
     blink_interval_ms = 200,  -- blink toggle interval on unread notification (ms)
     blink_count       = 6,    -- number of blink toggles
   },
@@ -52,7 +54,7 @@ With custom options:
 | Key | Action |
 |-----|--------|
 | `a` | Start a new Claude Code session |
-| `r` | Resume the most recent session (`claude --resume`) |
+| `r` | Resume the last conversation (`claude --resume`) |
 | `q` / `d` | Stop the session under the cursor |
 | `<CR>` / `o` | Focus the session window if open, otherwise open a float |
 | `<C-v>` | Focus the session window if open, otherwise open a vertical split |
@@ -64,13 +66,17 @@ With custom options:
  Claude Code Sessions
  ──────────────────────────────────────
  ● #1  [unread]
-   (new session)
+   Editing src/main.lua
    just now
  ──────────────────────────────────────
  · #2  [read]
    (new session)
    2m ago
  ──────────────────────────────────────
+
+ a new  r resume  d/q stop
+ CR/o float  ^v vsplit
+ 1-9 jump to session #n
 ```
 
 ### Session status
@@ -81,6 +87,8 @@ With custom options:
 | `·` | `read` | No unseen output |
 
 When a session receives output while not visible, its sidebar rows blink and the session is marked **unread**. The state clears automatically the next time the session buffer is entered.
+
+The session title updates in real time from the terminal's OSC title sequence (set by Claude Code as it works).
 
 ### Terminal keymaps
 

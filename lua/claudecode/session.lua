@@ -36,15 +36,13 @@ function M.create(opts)
     created_at = os.time(),
   }
 
-  local cmd
+  local cmd = cfg.claude_cmd
   if opts.resume then
-    if type(cfg.claude_cmd) == "table" then
-      cmd = vim.list_extend(vim.deepcopy(cfg.claude_cmd), { "--resume" })
+    if type(cmd) == "table" then
+      cmd = vim.list_extend(vim.deepcopy(cmd), { "--resume" })
     else
-      cmd = cfg.claude_cmd .. " --resume"
+      cmd = cmd .. " --resume"
     end
-  else
-    cmd = cfg.claude_cmd
   end
 
   local function on_exit()

@@ -7,6 +7,9 @@ local function setup_terminal_keymaps(buf, mode, job_id)
     if job_id then vim.fn.chansend(job_id, "\027") end
   end
 
+  pcall(vim.keymap.set, "t", "<C-c>", "<C-\\><C-n>", { buffer = buf, noremap = true })
+  pcall(vim.keymap.set, "t", "<Esc>", send_esc,      { buffer = buf, noremap = true })
+
   if mode == "float" then
     local close = function()
       local win = vim.api.nvim_get_current_win()
@@ -14,13 +17,8 @@ local function setup_terminal_keymaps(buf, mode, job_id)
         vim.api.nvim_win_close(win, true)
       end
     end
-    pcall(vim.keymap.set, "t", "<C-c>", "<C-\\><C-n>", { buffer = buf, noremap = true })
-    pcall(vim.keymap.set, "t", "<Esc>", send_esc,      { buffer = buf, noremap = true })
-    pcall(vim.keymap.set, "n", "<Esc>", close,         { buffer = buf, noremap = true })
-    pcall(vim.keymap.set, "n", "q",     close,         { buffer = buf, noremap = true })
-  else
-    pcall(vim.keymap.set, "t", "<C-c>", "<C-\\><C-n>", { buffer = buf, noremap = true })
-    pcall(vim.keymap.set, "t", "<Esc>", send_esc,      { buffer = buf, noremap = true })
+    pcall(vim.keymap.set, "n", "<Esc>", close, { buffer = buf, noremap = true })
+    pcall(vim.keymap.set, "n", "q",     close, { buffer = buf, noremap = true })
   end
 end
 

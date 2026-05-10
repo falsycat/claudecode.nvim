@@ -3,14 +3,10 @@ local M = {}
 local state = require("claudecode.state")
 local uv = vim.uv or vim.loop
 
-local SIDEBAR_NS  = vim.api.nvim_create_namespace("claudecode_sidebar")
-local blink_ns_cache = {}
+local SIDEBAR_NS = vim.api.nvim_create_namespace("claudecode_sidebar")
 
 local function get_blink_ns(id)
-  if not blink_ns_cache[id] then
-    blink_ns_cache[id] = vim.api.nvim_create_namespace("claudecode_blink_" .. id)
-  end
-  return blink_ns_cache[id]
+  return vim.api.nvim_create_namespace("claudecode_blink_" .. id)
 end
 
 local function get_session_title(session)
@@ -41,12 +37,9 @@ local function cursor_session_id()
 end
 
 local function lines_for_session(id)
-  local result = {}
-  for line_num, sid in pairs(state.sidebar.line_map) do
-    if sid == id then table.insert(result, line_num) end
-  end
-  table.sort(result)
-  return result
+  local start = state.sidebar.id_line_map[id]
+  if not start then return {} end
+  return { start, start + 1, start + 2 }
 end
 
 local function find_win_for_session(id)
@@ -72,40 +65,37 @@ function M.render()
   local buf = state.sidebar.buf
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
 
-  local width = (state.config.sidebar and state.config.sidebar.width or 40)
-  local lines      = {}
-  local line_map   = {}
+  local width     = (state.config.sidebar and state.config.sidebar.width or 40)
+  local lines     = {}
+  local line_map  = {}
   local id_line_map = {}
-  local highlights = {}
+  local highlights  = {}
 
   table.insert(lines, " Claude Code Sessions")
   table.insert(lines, " " .. string.rep("─", width - 2))
   table.insert(highlights, { hl = "ClaudeCodeHeader", row = 0, col_start = 0, col_end = -1 })
   table.insert(highlights, { hl = "ClaudeCodeSep",    row = 1, col_start = 0, col_end = -1 })
 
-  local current_line = 3
-
   for _, session in ipairs(state.sessions) do
     local icon  = session.unread and "●" or "·"
     local hl    = session.unread and "ClaudeCodeUnread" or "ClaudeCodeRead"
     local label = session.unread and "unread" or "read"
 
+    local first_line = #lines + 1  -- 1-indexed for line_map
+    local first_row  = #lines      -- 0-indexed for highlights
     table.insert(lines, string.format(" %s #%d  [%s]", icon, session.id, label))
     table.insert(lines, "   " .. get_session_title(session))
     table.insert(lines, "   " .. time_ago(session.created_at))
 
-    local base = current_line - 1
-    line_map[current_line]     = session.id
-    line_map[current_line + 1] = session.id
-    line_map[current_line + 2] = session.id
-    id_line_map[session.id]    = current_line
+    line_map[first_line]     = session.id
+    line_map[first_line + 1] = session.id
+    line_map[first_line + 2] = session.id
+    id_line_map[session.id]  = first_line
+    table.insert(highlights, { hl = hl, row = first_row, col_start = 0, col_end = -1 })
 
-    table.insert(highlights, { hl = hl, row = base, col_start = 0, col_end = -1 })
-
-    current_line = current_line + 3
+    local sep_row = #lines
     table.insert(lines, " " .. string.rep("─", width - 2))
-    table.insert(highlights, { hl = "ClaudeCodeSep", row = current_line - 1, col_start = 0, col_end = -1 })
-    current_line = current_line + 1
+    table.insert(highlights, { hl = "ClaudeCodeSep", row = sep_row, col_start = 0, col_end = -1 })
   end
 
   state.sidebar.line_map    = line_map
@@ -113,10 +103,8 @@ function M.render()
 
   local win        = current_tab_win()
   local win_height = win and vim.api.nvim_win_get_height(win) or 0
-  local content_used = current_line - 1
-
-  if win_height > 0 and content_used + #HELP_LINES <= win_height then
-    local pad = win_height - content_used - #HELP_LINES
+  if win_height > 0 and #lines + #HELP_LINES <= win_height then
+    local pad = win_height - #lines - #HELP_LINES
     for _ = 1, pad do table.insert(lines, "") end
     for i, help_line in ipairs(HELP_LINES) do
       local row = #lines
@@ -233,10 +221,10 @@ function M.open()
 
   if not state.sidebar.buf or not vim.api.nvim_buf_is_valid(state.sidebar.buf) then
     local buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_set_option_value("buftype",    "nofile",           { buf = buf })
-    vim.api.nvim_set_option_value("bufhidden",  "wipe",             { buf = buf })
-    vim.api.nvim_set_option_value("buflisted",  false,              { buf = buf })
-    vim.api.nvim_set_option_value("modifiable", false,              { buf = buf })
+    vim.api.nvim_set_option_value("buftype",    "nofile",             { buf = buf })
+    vim.api.nvim_set_option_value("bufhidden",  "wipe",               { buf = buf })
+    vim.api.nvim_set_option_value("buflisted",  false,                { buf = buf })
+    vim.api.nvim_set_option_value("modifiable", false,                { buf = buf })
     vim.api.nvim_set_option_value("filetype",   "claudecode-sidebar", { buf = buf })
     state.sidebar.buf = buf
     M.set_keymaps(buf)
