@@ -1,15 +1,14 @@
 local M = {
   sessions = {},
   sidebar = {
-    buf = nil,
-    win = nil,
+    buf  = nil,
+    wins = {},   -- { [tabpage_handle] = win_handle }
     line_map = {},
-    session_lines = {},
+    id_line_map = {},
   },
   blink = {},
   config = {},
   poll_timer = nil,
-  _next_id = 1,
 }
 
 return M

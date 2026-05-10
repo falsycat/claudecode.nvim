@@ -6,13 +6,12 @@ local defaults = {
     position = "right",
   },
   float = {
-    width = 0.85,
+    width  = 0.85,
     height = 0.85,
   },
-  claude_cmd = "claude",
-  status_refresh_ms = 800,
+  claude_cmd        = "claude",
   blink_interval_ms = 200,
-  blink_count = 6,
+  blink_count       = 6,
 }
 
 function M.merge(opts)

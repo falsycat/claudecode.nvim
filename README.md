@@ -33,8 +33,7 @@ With custom options:
       height = 0.85,  -- fraction of &lines
     },
     claude_cmd        = "claude",
-    status_refresh_ms = 800,  -- polling interval for status detection (ms)
-    blink_interval_ms = 200,  -- blink toggle interval on status change (ms)
+    blink_interval_ms = 200,  -- blink toggle interval on unread notification (ms)
     blink_count       = 6,    -- number of blink toggles
   },
 }
@@ -53,10 +52,9 @@ With custom options:
 | Key | Action |
 |-----|--------|
 | `a` | Start a new Claude Code session |
-| `b` | Branch the session under the cursor (creates a new independent session) |
-| `q` | Stop the session under the cursor |
-| `<CR>` / `o` | Open the session in a floating window |
-| `<C-v>` | Open the session in a vertical split |
+| `q` / `d` | Stop the session under the cursor |
+| `<CR>` / `o` | Focus the session window if open, otherwise open a float |
+| `<C-v>` | Focus the session window if open, otherwise open a vertical split |
 | `1` – `9` | Jump the cursor to the Nth session |
 
 ### Sidebar layout
@@ -64,30 +62,24 @@ With custom options:
 ```
  Claude Code Sessions
  ──────────────────────────────────────
- ⠋ #1  [thinking]
+ ● #1  [unread]
    (new session)
-   5s ago
+   just now
  ──────────────────────────────────────
- ❯ #2  [awaiting]
-   (branched from #1)
+ · #2  [read]
+   (new session)
    2m ago
- ──────────────────────────────────────
- · #3  [idle]
-   12m ago
  ──────────────────────────────────────
 ```
 
 ### Session status
 
-| Icon | Status | Meaning |
-|------|--------|---------|
-| `⠋` | `thinking` | Claude is actively processing (spinner visible) |
-| `❯` | `awaiting` | Claude is asking for a choice or tool/edit permission |
-| `·` | `idle` | Normal input prompt — waiting for your message |
+| Icon | State | Meaning |
+|------|-------|---------|
+| `●` | `unread` | Output arrived while the session was not visible |
+| `·` | `read` | No unseen output |
 
-When a session's status changes, the corresponding sidebar rows blink to notify you.
-
-State machine: `idle → thinking → awaiting → idle`
+When a session receives output while not visible, its sidebar rows blink and the session is marked **unread**. The state clears automatically the next time the session buffer is entered.
 
 ### Terminal keymaps
 
@@ -95,16 +87,19 @@ These keymaps are set automatically on each session buffer.
 
 | Context | Key | Action |
 |---------|-----|--------|
-| Float window | `<C-c>` / `<Esc>` | Close the window (session keeps running) |
-| Vertical split | `<C-c>` / `<Esc>` | Exit terminal mode → Normal mode (session keeps running) |
+| Float (terminal mode) | `<C-c>` | Exit terminal mode → Normal mode |
+| Float (terminal mode) | `<Esc>` | Pass Esc to the Claude process |
+| Float (normal mode) | `<Esc>` / `q` | Close the window (session keeps running) |
+| Vertical split (terminal mode) | `<C-c>` | Exit terminal mode → Normal mode |
+| Vertical split (terminal mode) | `<Esc>` | Pass Esc to the Claude process |
 
-To forcefully terminate a session, return to the sidebar and press `q`.
+To forcefully terminate a session, return to the sidebar and press `q` or `d`.
 
 ## Session lifecycle
 
 - Sessions are **persistent**. Closing a float or split window does not kill the underlying process.
-- Pressing `q` in the sidebar stops the process and removes the session from the list.
-- `b` (branch) creates a new independent session tagged with `(branched from #N)` for reference. True checkpoint branching is not supported by the Claude Code CLI.
+- Pressing `q` or `d` in the sidebar stops the process and removes the session from the list.
+- If a session is already open in a window, `<CR>` / `o` / `<C-v>` will focus that window rather than opening a duplicate.
 
 ## Highlight groups
 
@@ -112,19 +107,18 @@ All groups are defined with `default = true`, so your colorscheme can override t
 
 | Group | Default | Used for |
 |-------|---------|----------|
-| `ClaudeCodeThinking` | Yellow, bold | `thinking` status |
-| `ClaudeCodeAwaiting` | Green | `awaiting` status |
-| `ClaudeCodeIdle` | links to `Comment` | `idle` status |
-| `ClaudeCodeBlink` | Background highlight | Blink effect on status change |
+| `ClaudeCodeUnread` | Yellow, bold | Session with unseen output |
+| `ClaudeCodeRead`   | links to `Comment` | Session with no unseen output |
+| `ClaudeCodeBlink`  | Background highlight | Blink effect on unread notification |
 | `ClaudeCodeHeader` | links to `Title` | Sidebar header |
-| `ClaudeCodeSep` | links to `NonText` | Separator lines |
+| `ClaudeCodeSep`    | links to `NonText` | Separator lines |
 
 Example override:
 
 ```lua
-vim.api.nvim_set_hl(0, "ClaudeCodeThinking", { fg = "#ff9e64", bold = true })
+vim.api.nvim_set_hl(0, "ClaudeCodeUnread", { fg = "#ff9e64", bold = true })
 ```
 
 ## License
 
-MIT
+WTFPLv2
