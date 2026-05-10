@@ -5,6 +5,29 @@ local uv = vim.uv or vim.loop
 
 local SIDEBAR_NS = vim.api.nvim_create_namespace("claudecode_sidebar")
 
+local refresh_timer = nil
+
+local function start_refresh_timer()
+  if refresh_timer then return end
+  refresh_timer = uv.new_timer()
+  refresh_timer:start(60000, 60000, vim.schedule_wrap(function()
+    local buf = state.sidebar.buf
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+      refresh_timer:stop()
+      refresh_timer = nil
+      return
+    end
+    M.render()
+  end))
+end
+
+local function stop_refresh_timer()
+  if refresh_timer then
+    refresh_timer:stop()
+    refresh_timer = nil
+  end
+end
+
 local function get_blink_ns(id)
   return vim.api.nvim_create_namespace("claudecode_blink_" .. id)
 end
@@ -245,6 +268,7 @@ function M.open()
   state.sidebar.wins[tab] = win
 
   M.render()
+  start_refresh_timer()
 end
 
 function M.close()
@@ -258,6 +282,7 @@ function M.close()
   -- bufhidden=wipe destroys the buffer when the last window is closed.
   if state.sidebar.buf and not vim.api.nvim_buf_is_valid(state.sidebar.buf) then
     state.sidebar.buf = nil
+    stop_refresh_timer()
   end
 end
 
